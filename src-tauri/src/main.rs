@@ -42,8 +42,8 @@ fn read_dir(path: String) -> Result<Vec<Entry>, String> {
         .map(|e| Entry {
             name: e.file_name().to_string_lossy().into_owned(),
             path: e.path().to_string_lossy().into_owned(),
-            // metadata() mengikuti symlink, jadi symlink ke folder tetap tampil sebagai folder
-            is_dir: fs::metadata(e.path()).map(|m| m.is_dir()).unwrap_or(false),
+            // symlink tidak diikuti: panel file tidak menjelajah ke luar folder kerja
+            is_dir: e.file_type().map(|t| t.is_dir()).unwrap_or(false),
         })
         .collect();
     v.sort_by(|a, b| {
