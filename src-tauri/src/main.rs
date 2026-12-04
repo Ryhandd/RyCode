@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::{
     fs,
     io::{ErrorKind, Read, Write},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::Mutex,
     thread,
@@ -108,10 +108,28 @@ fn inside(root: &str, dir: &Path) -> Result<PathBuf, String> {
 
 fn check_name(name: &str) -> Result<&str, String> {
     let n = name.trim();
-    if n.is_empty() || n == "." || n == ".." || n.contains(['/', '\\']) {
-        return Err("Nama tidak valid (jangan kosong dan jangan pakai / atau \\)".into());
+    let mut comps = Path::new(n).components();
+    let ok = matches!(comps.next(), Some(Component::Normal(_))) && comps.next().is_none();
+    if !ok || n.contains(['/', '\\', ':']) {
+        return Err("Nama tidak valid (jangan kosong dan jangan pakai / \\ atau :)".into());
     }
     Ok(n)
+}
+
+/// Apakah dua path menunjuk ke item yang sama di disk (untuk ganti nama huruf besar/kecil saja).
+fn same_item(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (fs::symlink_metadata(a), fs::symlink_metadata(b)) {
+            (Ok(x), Ok(y)) => x.dev() == y.dev() && x.ino() == y.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+    }
 }
 
 fn io_err(e: std::io::Error) -> String {
@@ -125,7 +143,9 @@ fn io_err(e: std::io::Error) -> String {
 /// Buat file atau folder baru di dalam `dir`. Mengembalikan path lengkapnya.
 #[tauri::command]
 fn create_item(root: String, dir: String, name: String, is_dir: bool) -> Result<String, String> {
-    let target = inside(&root, Path::new(&dir))?.join(check_name(&name)?);
+    let name = check_name(&name)?;
+    inside(&root, Path::new(&dir))?; // cek saja; path yang dikembalikan tetap berbentuk sama dengan read_dir
+    let target = Path::new(&dir).join(name);
     if is_dir {
         fs::create_dir(&target).map_err(io_err)?;
     } else {
@@ -138,10 +158,10 @@ fn create_item(root: String, dir: String, name: String, is_dir: bool) -> Result<
 #[tauri::command]
 fn rename_item(root: String, path: String, name: String) -> Result<String, String> {
     let from = PathBuf::from(&path);
-    let parent = inside(&root, from.parent().ok_or("Path tidak valid")?)?;
-    let from = parent.join(from.file_name().ok_or("Path tidak valid")?);
+    let parent = from.parent().ok_or("Path tidak valid")?;
+    inside(&root, parent)?;
     let to = parent.join(check_name(&name)?);
-    if to.exists() && !to.as_os_str().eq_ignore_ascii_case(from.as_os_str()) {
+    if fs::symlink_metadata(&to).is_ok() && !same_item(&from, &to) {
         return Err("Nama itu sudah dipakai".into());
     }
     fs::rename(&from, &to).map_err(io_err)?;

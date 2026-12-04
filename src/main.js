@@ -336,10 +336,13 @@ async function saveAll() {
   let n = 0;
   for (const [p, f] of files) {
     if (!f.dirty) continue;
+    const doc = f.state.doc;
     try {
-      await invoke("write_file", { path: p, content: f.state.doc.toString() });
-      f.saved = f.state.doc;
-      f.dirty = false;
+      await invoke("write_file", { path: p, content: doc.toString() });
+      f.saved = doc;
+      // bisa saja ada ketikan baru selama menulis: hanya bersih kalau isinya masih sama
+      const now = p === cur ? view.state.doc : f.state.doc;
+      f.dirty = !now.eq(doc);
       n++;
     } catch (e) { say("Gagal menyimpan " + base(p) + ": " + errText(e), "err"); return tabs(); }
   }
@@ -400,7 +403,7 @@ function node(en, depth) {
   n.onclick = () => {
     select(item);
     if (en.is_dir) toggleDir(item);
-    else openFile(en.path);
+    else openFile(en.path, false); // fokus tetap di panel file (Delete/F2 tetap jalan)
   };
   n.oncontextmenu = (e) => {
     e.preventDefault();
