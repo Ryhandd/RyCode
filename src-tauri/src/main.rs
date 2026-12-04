@@ -4,13 +4,13 @@ use serde::Serialize;
 use std::{
     fs,
     io::{ErrorKind, Read, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::Mutex,
     thread,
     time::Duration,
 };
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 const MAX_FILE: u64 = 5 * 1024 * 1024; // batas buka file: jaga RAM
 const SKIP: [&str; 4] = [".git", "node_modules", "target", "dist"];
@@ -31,6 +31,8 @@ struct Term {
 #[derive(Default)]
 struct Proc(Mutex<Option<Child>>, Mutex<Option<ChildStdin>>);
 
+// ---------- file system ----------
+
 #[tauri::command]
 fn read_dir(path: String) -> Result<Vec<Entry>, String> {
     let mut v: Vec<Entry> = fs::read_dir(&path)
@@ -40,7 +42,8 @@ fn read_dir(path: String) -> Result<Vec<Entry>, String> {
         .map(|e| Entry {
             name: e.file_name().to_string_lossy().into_owned(),
             path: e.path().to_string_lossy().into_owned(),
-            is_dir: e.file_type().map(|t| t.is_dir()).unwrap_or(false),
+            // metadata() mengikuti symlink, jadi symlink ke folder tetap tampil sebagai folder
+            is_dir: fs::metadata(e.path()).map(|m| m.is_dir()).unwrap_or(false),
         })
         .collect();
     v.sort_by(|a, b| {
@@ -55,10 +58,13 @@ fn read_dir(path: String) -> Result<Vec<Entry>, String> {
 fn read_file(path: String) -> Result<String, String> {
     let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
     if meta.len() > MAX_FILE {
-        return Err("File > 5 MB, tidak dibuka (hemat RAM)".into());
+        return Err("File lebih dari 5 MB, tidak dibuka supaya aplikasi tetap ringan".into());
     }
     let bytes = fs::read(&path).map_err(|e| e.to_string())?;
-    String::from_utf8(bytes).map_err(|_| "Bukan teks UTF-8".to_string())
+    if bytes.iter().take(8000).any(|&b| b == 0) {
+        return Err("Ini file biner (gambar, exe, dll), tidak bisa dibuka sebagai teks".into());
+    }
+    String::from_utf8(bytes).map_err(|_| "File bukan teks UTF-8".to_string())
 }
 
 #[tauri::command]
@@ -90,35 +96,80 @@ fn search_files(root: String, query: String, limit: usize) -> Vec<String> {
     out
 }
 
-// Baca per chunk (bukan per baris) supaya prompt tanpa newline tetap tampil.
+/// Pastikan `dir` ada di dalam folder kerja `root` (setelah symlink diselesaikan).
+fn inside(root: &str, dir: &Path) -> Result<PathBuf, String> {
+    let root = fs::canonicalize(root).map_err(|e| format!("Folder kerja tidak valid: {e}"))?;
+    let dir = fs::canonicalize(dir).map_err(|e| format!("Folder tidak valid: {e}"))?;
+    if !dir.starts_with(&root) {
+        return Err("Di luar folder kerja, ditolak".into());
+    }
+    Ok(dir)
+}
+
+fn check_name(name: &str) -> Result<&str, String> {
+    let n = name.trim();
+    if n.is_empty() || n == "." || n == ".." || n.contains(['/', '\\']) {
+        return Err("Nama tidak valid (jangan kosong dan jangan pakai / atau \\)".into());
+    }
+    Ok(n)
+}
+
+fn io_err(e: std::io::Error) -> String {
+    match e.kind() {
+        ErrorKind::AlreadyExists => "Nama itu sudah dipakai".into(),
+        ErrorKind::PermissionDenied => format!("Akses ditolak (file dipakai atau read-only): {e}"),
+        _ => e.to_string(),
+    }
+}
+
+/// Buat file atau folder baru di dalam `dir`. Mengembalikan path lengkapnya.
+#[tauri::command]
+fn create_item(root: String, dir: String, name: String, is_dir: bool) -> Result<String, String> {
+    let target = inside(&root, Path::new(&dir))?.join(check_name(&name)?);
+    if is_dir {
+        fs::create_dir(&target).map_err(io_err)?;
+    } else {
+        fs::OpenOptions::new().write(true).create_new(true).open(&target).map_err(io_err)?;
+    }
+    Ok(target.to_string_lossy().into_owned())
+}
+
+/// Ganti nama file/folder (tetap di folder yang sama). Mengembalikan path baru.
+#[tauri::command]
+fn rename_item(root: String, path: String, name: String) -> Result<String, String> {
+    let from = PathBuf::from(&path);
+    let parent = inside(&root, from.parent().ok_or("Path tidak valid")?)?;
+    let from = parent.join(from.file_name().ok_or("Path tidak valid")?);
+    let to = parent.join(check_name(&name)?);
+    if to.exists() && !to.as_os_str().eq_ignore_ascii_case(from.as_os_str()) {
+        return Err("Nama itu sudah dipakai".into());
+    }
+    fs::rename(&from, &to).map_err(io_err)?;
+    Ok(to.to_string_lossy().into_owned())
+}
+
 /// Hapus file/folder secara permanen. Hanya boleh di dalam folder kerja (`root`),
 /// folder kerja itu sendiri tidak bisa dihapus, dan symlink dihapus tanpa diikuti.
 #[tauri::command]
 fn delete_item(root: String, path: String) -> Result<(), String> {
-    let root = fs::canonicalize(&root).map_err(|e| format!("Folder kerja tidak valid: {e}"))?;
     let target = PathBuf::from(&path);
     let name = target.file_name().ok_or("Path tidak valid")?;
-    let parent = target.parent().ok_or("Path tidak valid")?;
-    let parent = fs::canonicalize(parent).map_err(|e| format!("Folder induk tidak valid: {e}"))?;
-    if !parent.starts_with(&root) {
-        return Err("Di luar folder kerja, penghapusan ditolak".into());
-    }
-    let item = parent.join(name);
+    let item = inside(&root, target.parent().ok_or("Path tidak valid")?)?.join(name);
     let meta = fs::symlink_metadata(&item).map_err(|e| format!("Item tidak ditemukan: {e}"))?;
     let res = if meta.file_type().is_dir() {
         fs::remove_dir_all(&item)
     } else {
         fs::remove_file(&item).or_else(|_| fs::remove_dir(&item))
     };
-    res.map_err(|e| match e.kind() {
-        ErrorKind::PermissionDenied => format!("Akses ditolak (file dipakai atau read-only): {e}"),
-        _ => format!("Gagal menghapus: {e}"),
-    })
+    res.map_err(|e| format!("Gagal menghapus: {}", io_err(e)))
 }
 
+// ---------- terminal ----------
+
+// Baca per chunk (bukan per baris) supaya prompt tanpa newline tetap tampil.
 fn pipe<R: Read + Send + 'static>(app: AppHandle, mut r: R, kind: &'static str) {
     thread::spawn(move || {
-        let mut buf = [0u8; 4096];
+        let mut buf = [0u8; 8192];
         let mut carry: Vec<u8> = Vec::new();
         while let Ok(n) = r.read(&mut buf) {
             if n == 0 {
@@ -140,6 +191,10 @@ fn pipe<R: Read + Send + 'static>(app: AppHandle, mut r: R, kind: &'static str) 
             carry = rest;
             let _ = app.emit("term", Term { kind, data });
         }
+        if !carry.is_empty() {
+            let data = String::from_utf8_lossy(&carry).into_owned();
+            let _ = app.emit("term", Term { kind, data });
+        }
     });
 }
 
@@ -147,18 +202,27 @@ fn pipe<R: Read + Send + 'static>(app: AppHandle, mut r: R, kind: &'static str) 
 fn run_command(app: AppHandle, state: State<'_, Proc>, cmd: String, cwd: Option<String>) -> Result<(), String> {
     let mut slot = state.0.lock().map_err(|e| e.to_string())?;
     if slot.is_some() {
-        return Err("Proses masih berjalan (Ctrl+C untuk stop)".into());
-    }
-    let (sh, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
-    let mut c = Command::new(sh);
-    c.env("NO_COLOR", "1").arg(flag).arg(&cmd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    if let Some(d) = cwd {
-        c.current_dir(d);
+        return Err("Masih ada perintah yang berjalan. Tekan Stop (atau Ctrl+C) dulu.".into());
     }
     #[cfg(windows)]
-    {
+    let mut c = {
         use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let mut c = Command::new("cmd");
+        // raw_arg: teks perintah dikirim apa adanya, jadi tanda kutip tidak rusak
+        c.raw_arg(format!("/D /S /C \"{cmd}\"")).creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        c
+    };
+    #[cfg(not(windows))]
+    let mut c = {
+        use std::os::unix::process::CommandExt;
+        let mut c = Command::new("sh");
+        // group proses sendiri: Stop mematikan semua anak proses (mis. npm -> node)
+        c.arg("-c").arg(&cmd).process_group(0);
+        c
+    };
+    c.env("NO_COLOR", "1").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if let Some(d) = cwd.filter(|d| Path::new(d).is_dir()) {
+        c.current_dir(d);
     }
     let mut child = c.spawn().map_err(|e| e.to_string())?;
     if let Some(o) = child.stdout.take() {
@@ -176,7 +240,7 @@ fn run_command(app: AppHandle, state: State<'_, Proc>, cmd: String, cwd: Option<
     drop(slot);
 
     thread::spawn(move || loop {
-        thread::sleep(Duration::from_millis(80));
+        thread::sleep(Duration::from_millis(100));
         let st = app.state::<Proc>();
         let Ok(mut g) = st.0.lock() else { break };
         let code = match g.as_mut().map(|c| c.try_wait()) {
@@ -190,7 +254,7 @@ fn run_command(app: AppHandle, state: State<'_, Proc>, cmd: String, cwd: Option<
             if let Ok(mut s) = st.1.lock() {
                 *s = None; // tutup stdin
             }
-            thread::sleep(Duration::from_millis(60)); // beri waktu output terakhir
+            thread::sleep(Duration::from_millis(80)); // beri waktu output terakhir
             let _ = app.emit("term", Term { kind: "exit", data: code.to_string() });
             break;
         }
@@ -206,6 +270,11 @@ fn kill_tree(c: &mut Child) {
             .args(["/PID", &c.id().to_string(), "/T", "/F"])
             .creation_flags(0x0800_0000)
             .status();
+    }
+    #[cfg(unix)]
+    unsafe {
+        // pid negatif = seluruh process group yang dibuat di run_command
+        libc::kill(-(c.id() as i32), libc::SIGKILL);
     }
     let _ = c.kill();
 }
@@ -238,8 +307,28 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Proc::default())
         .invoke_handler(tauri::generate_handler![
-            read_dir, read_file, write_file, search_files, run_command, kill_command, send_input, close_input, delete_item
+            read_dir,
+            read_file,
+            write_file,
+            search_files,
+            create_item,
+            rename_item,
+            delete_item,
+            run_command,
+            kill_command,
+            send_input,
+            close_input
         ])
-        .run(tauri::generate_context!())
-        .expect("gagal menjalankan RyCode");
+        .build(tauri::generate_context!())
+        .expect("gagal menjalankan RyCode")
+        .run(|app, ev| {
+            // jangan tinggalkan proses yatim saat aplikasi ditutup
+            if let RunEvent::Exit = ev {
+                if let Ok(mut g) = app.state::<Proc>().0.lock() {
+                    if let Some(c) = g.as_mut() {
+                        kill_tree(c);
+                    }
+                }
+            }
+        });
 }

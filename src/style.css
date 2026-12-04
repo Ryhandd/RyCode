@@ -1,92 +1,179 @@
-/* ===== tokens ===== */
+/* ===== warna: gelap lembut (default) & terang. Kontras cukup tapi tidak menyilaukan ===== */
+:root,[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#1d2128;--s1:#181b21;--s2:#262a33;--line:#232831;--bd:#2c313b;--bd2:#3b414d;
+  --tx:#d3d7de;--mu:#8e96a3;--mu2:#5f6774;
+  --accent:#62b6a6;--accent-tx:#10201d;--accent-bg:rgba(98,182,166,.16);
+  --sel:rgba(110,150,220,.3);--sel2:rgba(255,255,255,.07);--find:rgba(230,190,90,.3);
+  --danger:#e57b7b;--ok:#86c58b;--cmd:#7fb4e6;--shadow:0 10px 30px rgba(0,0,0,.4);
+  --sx-kw:#c49be6;--sx-str:#a6c985;--sx-num:#e2a56e;--sx-com:#6c7686;--sx-fn:#77b5ea;
+  --sx-prop:#8fc8c6;--sx-type:#e4c47c;--sx-tag:#e88d8d;
+}
+[data-theme="light"]{
+  color-scheme:light;
+  --bg:#fbfbf8;--s1:#f0f0ec;--s2:#ffffff;--line:#f1f1eb;--bd:#deded7;--bd2:#c8c8bf;
+  --tx:#2b2f36;--mu:#68707c;--mu2:#a3a7ae;
+  --accent:#2c8a7b;--accent-tx:#ffffff;--accent-bg:rgba(44,138,123,.12);
+  --sel:rgba(70,120,210,.22);--sel2:rgba(0,0,0,.06);--find:rgba(230,180,40,.35);
+  --danger:#c64646;--ok:#2f8a55;--cmd:#2a68b0;--shadow:0 10px 30px rgba(0,0,0,.15);
+  --sx-kw:#8840bd;--sx-str:#4c7d27;--sx-num:#b3601a;--sx-com:#8b929c;--sx-fn:#2a6db5;
+  --sx-prop:#1d7c77;--sx-type:#986a00;--sx-tag:#b53b3b;
+}
 :root{
-  --bg:#0a0a0f;--s1:#101017;--s2:#16161f;--bd:#262633;--tx:#d7d7e0;--mu:#7a7a90;
-  --neon:#b8ff2c;--pink:#ff3cac;--cy:#2cf0ff;
+  --ui:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
   --mono:ui-monospace,"JetBrains Mono","Cascadia Code",Menlo,Consolas,monospace;
-  --side-w:250px;
-  /* Layout terminal. --term-h default 30% tinggi workspace (JS menimpanya dengan px saat drag).
-     clamp() menjaga terminal >= --term-min dan editor >= --editor-min di tinggi window berapa pun. */
-  --term-h:30%;--term-min:80px;--editor-min:140px;--gutter:6px;--anim:.16s;
+  --side-w:250px;--r:6px;
+  /* --term-h default 30% tinggi workspace (JS menimpanya dengan px saat digeser).
+     clamp() menjaga terminal >= --term-min dan editor >= --editor-min. */
+  --term-h:30%;--term-min:80px;--editor-min:140px;--gutter:5px;--anim:.16s;
   --term-row:clamp(var(--term-min),var(--term-h),calc(100% - var(--editor-min) - var(--gutter)));
 }
 
-/* ===== reset & root ===== */
-*{box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:var(--bd) transparent}
-html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font:13px/1.5 var(--mono)}
-button{font:inherit;font-weight:700;color:var(--bg);background:var(--neon);border:2px solid var(--neon);padding:2px 10px;cursor:pointer;box-shadow:2px 2px 0 var(--pink)}
-button:active{transform:translate(2px,2px);box-shadow:none}
-button:focus-visible,input:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
-input{flex:1;font:inherit;color:var(--tx);background:none;border:0}
-kbd{font:inherit;color:var(--neon);background:var(--bg);border:2px solid var(--bd);padding:0 6px;white-space:nowrap}
+/* ===== dasar ===== */
+*{box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:var(--bd2) transparent}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font:13px/1.5 var(--ui)}
+[hidden]{display:none!important}
+button{font:inherit;color:var(--tx);background:var(--s2);border:1px solid var(--bd2);border-radius:var(--r);padding:4px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-tx);font-weight:600}
+button.primary:hover{filter:brightness(1.08)}
+button.ghost{background:none;border-color:transparent;color:var(--mu);padding:2px 8px}
+button.ghost:hover:not(:disabled){color:var(--tx);background:var(--sel2);border-color:transparent}
+button.ghost.danger:not(:disabled){color:var(--danger)}
+button.icon{display:inline-grid;place-items:center;width:26px;height:24px;padding:0;background:none;border-color:transparent;color:var(--mu)}
+button.icon:hover{color:var(--tx);background:var(--sel2);border-color:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input{font:inherit;color:var(--tx);background:none;border:0;outline:none;min-width:0}
+kbd{font:11px/1.6 var(--mono);color:var(--tx);background:var(--s1);border:1px solid var(--bd2);border-bottom-width:2px;border-radius:4px;padding:0 5px;white-space:nowrap}
 body.drag{cursor:row-resize;user-select:none}
 
-/* ===== app shell: [sidebar | main] ===== */
+/* ===== kerangka: [sidebar | main] ===== */
 .app{display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100%}
-.sidebar{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--s1);border-right:2px solid var(--bd)}
-.sidebar header{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:2px solid var(--bd)}
-.sidebar b{letter-spacing:.14em}.sidebar b span{color:var(--neon)}
-#tree{flex:1;min-height:0;overflow:auto;padding:6px 0}
-#tree:focus-visible{outline:2px solid var(--cy);outline-offset:-2px}
-.n{padding:1px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
-.n:hover,.n.on{background:var(--s2)}.n.on{color:var(--neon)}
-.d::before{content:"▸ ";color:var(--mu)}.d.o::before{content:"▾ "}.f::before{content:"· ";color:var(--mu)}
+.sidebar{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--s1);border-right:1px solid var(--bd)}
+.brand{padding:10px 14px 6px;font-size:15px}
+.brand b,.welcome h1 b{font-weight:700;letter-spacing:.02em}.brand b span,.welcome h1 b span{color:var(--accent)}
+.side-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px 4px 14px;min-height:32px}
+.folder{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tools{display:flex;gap:2px}
+#tree{flex:1;min-height:0;overflow:auto;padding:2px 0 12px}
+#tree:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+.side-empty{flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;padding:28px 18px;text-align:center;color:var(--mu)}
+.side-empty small{font-size:12px}
 
-/* ===== main-container: grid [tabs auto | workspace 1fr | status auto] =====
-   minmax(0,1fr) (bukan 1fr) mencegah baris tumbuh melebihi viewport. Jumlah anak selalu 3,
-   jadi toggle terminal tidak pernah menggeser auto-placement. */
+/* item explorer */
+.n{display:flex;align-items:center;gap:6px;padding:2px 10px;cursor:pointer;white-space:nowrap;user-select:none;color:var(--tx)}
+.n span{overflow:hidden;text-overflow:ellipsis}
+.n:hover{background:var(--sel2)}
+.n.on{background:var(--accent-bg)}
+.n.cur span{color:var(--accent);font-weight:600}
+.n.none{color:var(--mu);font-style:italic;cursor:default}.n.none:hover{background:none}
+.n::before{flex:none;width:12px;text-align:center;font-size:10px;color:var(--mu)}
+.d::before{content:"▶";transition:transform .12s}.d.o::before{transform:rotate(90deg)}
+.f::before{content:"●";font-size:8px;color:var(--mu2)}
+.f[data-ext=js]::before{color:#e3c66b}.f[data-ext=ts]::before{color:#5b9bd5}
+.f[data-ext=html]::before{color:#e07a5f}.f[data-ext=css]::before{color:#6fa8dc}
+.f[data-ext=json]::before{color:#c9a961}.f[data-ext=md]::before{color:#9aa5b1}
+.f[data-ext=py]::before{color:#6a9fd4}.f[data-ext=rs]::before{color:#d08a5a}
+
+/* ===== main: [tab | workspace | status] ===== */
 .main-container{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0}
-.tab-bar{display:flex;overflow-x:auto;min-height:calc(1.5em + 10px + 2px);background:var(--s1);border-bottom:2px solid var(--bd)}
-.t{padding:5px 14px;border-right:2px solid var(--bd);cursor:pointer;white-space:nowrap;color:var(--mu)}
-.t.on{color:var(--neon);background:var(--bg);box-shadow:inset 0 -3px 0 var(--neon)}
-.t.m::after{content:" ●";color:var(--pink)}
-.status-bar{display:flex;justify-content:space-between;gap:12px;padding:2px 12px;background:var(--s2);border-top:2px solid var(--bd);color:var(--mu);font-size:12px;white-space:nowrap;overflow:hidden}
-.status-bar button{padding:0 8px;font-size:12px;margin-left:8px}
-#msg.ok{color:var(--neon)}#msg.err{color:var(--pink);overflow:hidden;text-overflow:ellipsis}
+.tab-bar{display:flex;overflow-x:auto;min-height:35px;background:var(--s1);border-bottom:1px solid var(--bd)}
+.tab-bar:empty{min-height:0;border:0}
+.t{display:flex;align-items:center;gap:4px;padding:0 6px 0 14px;height:35px;border-right:1px solid var(--bd);cursor:pointer;white-space:nowrap;color:var(--mu)}
+.t:hover{color:var(--tx)}
+.t.on{color:var(--tx);background:var(--bg);box-shadow:inset 0 2px 0 var(--accent)}
+.t .x{width:20px;height:20px;padding:0;border:0;background:none;color:inherit;border-radius:4px;opacity:0;font-size:14px;line-height:1}
+.t .x::before{content:"×"}
+.t:hover .x,.t.on .x{opacity:.8}.t .x:hover{opacity:1;background:var(--sel2)}
+.t.m .x{opacity:1}.t.m .x::before{content:"●";font-size:10px;color:var(--accent)}
+.t.m .x:hover::before{content:"×";font-size:14px;color:inherit}
 
-/* ===== workspace: grid [editor 1fr | gutter | terminal] ===== */
+.status-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 6px 0 12px;height:26px;background:var(--s1);border-top:1px solid var(--bd);color:var(--mu);font-size:12px;white-space:nowrap}
+.status-bar .right{display:flex;align-items:center;gap:10px}
+.status-bar button{font-size:12px;padding:1px 8px}
+#msg{overflow:hidden;text-overflow:ellipsis;min-width:0}
+#msg.ok{color:var(--ok)}#msg.err{color:var(--danger)}
+
+/* ===== workspace: [editor | gutter | terminal] ===== */
 .workspace{
   display:grid;grid-template-columns:minmax(0,1fr);
   grid-template-rows:minmax(0,1fr) var(--gutter) var(--term-row);
   min-width:0;min-height:0;overflow:hidden;
   transition:grid-template-rows var(--anim) ease;
 }
-/* Toggle: kelas .h pada .main-container hanya mengubah ukuran track (jumlah track tetap 3, jadi bisa dianimasikan). */
+/* .h pada .main-container hanya mengubah ukuran track (jumlah track tetap 3, jadi bisa dianimasikan). */
 .main-container.h .workspace{grid-template-rows:minmax(0,1fr) 0px 0px}
 html:not(.ready) .workspace,body.drag .workspace{transition:none}
 
 .editor-area{grid-row:1;position:relative;min-width:0;min-height:0;overflow:hidden}
-.gutter{grid-row:2;position:relative;background:var(--bd);cursor:row-resize;touch-action:none;transition:visibility 0s}
+#editor{position:absolute;inset:0}
+.gutter{grid-row:2;position:relative;background:var(--bd);cursor:row-resize;touch-action:none}
 .gutter::after{content:"";position:absolute;inset:-4px 0}
-.gutter:hover,.gutter:focus-visible,body.drag .gutter{background:var(--neon);outline:none}
-.terminal-panel{grid-row:3;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--s1);box-shadow:inset 0 2px 0 var(--neon);transition:visibility 0s}
+.gutter:hover,.gutter:focus-visible,body.drag .gutter{background:var(--accent);outline:none}
+.terminal-panel{grid-row:3;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--s1)}
 .main-container.h .gutter,.main-container.h .terminal-panel{visibility:hidden;pointer-events:none;transition:visibility 0s linear var(--anim)}
 
-.term-out{flex:1;min-height:0;overflow:auto;padding:6px 12px;white-space:pre-wrap;word-break:break-all}
-.term-out .err{color:var(--pink)}.term-out .cmd{color:var(--cy)}
-.in{display:flex;gap:8px;padding:4px 12px;border-top:2px solid var(--bd)}.in i{color:var(--neon);font-style:normal}
+.term-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 6px 3px 12px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+.term-head small{font-weight:400;letter-spacing:0;text-transform:none;margin-left:6px;color:var(--mu2)}
+.term-head button{font-size:12px;font-weight:400;letter-spacing:0;text-transform:none}
+.term-out{flex:1;min-height:0;overflow:auto;padding:4px 12px;font:12.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all;cursor:text}
+.term-out div{min-height:1.5em}
+.term-out .err{color:var(--danger)}.term-out .cmd{color:var(--cmd)}.term-out .ok{color:var(--ok)}
+.in{display:flex;align-items:center;gap:8px;margin:4px 8px 8px;padding:5px 10px;font-family:var(--mono);background:var(--bg);border:1px solid var(--bd);border-radius:var(--r)}
+.in:focus-within{border-color:var(--accent)}
+.in i{color:var(--accent);font-style:normal;font-weight:700}
+.in input{flex:1}
+.in input::placeholder{color:var(--mu2)}
+
+/* ===== layar sambutan ===== */
+.welcome{position:absolute;inset:0;z-index:2;overflow:auto;padding:8vh 8% 24px;background:var(--bg)}
+.welcome h1{font-size:24px;font-weight:500;margin-bottom:6px}
+.welcome>p{color:var(--mu);margin-bottom:22px}
+.steps{list-style:none;padding:0;display:grid;gap:10px;max-width:560px}
+.steps li{display:grid;grid-template-columns:130px 1fr;align-items:center;gap:14px;padding:10px 12px;background:var(--s1);border:1px solid var(--bd);border-radius:8px}
+.steps span{color:var(--mu)}
+.welcome .tip{margin-top:20px;max-width:560px;color:var(--mu);font-size:12px}
 
 /* ===== CodeMirror ===== */
-.cm-editor{position:absolute;inset:0}
+.cm-editor{height:100%}
 .cm-editor.cm-focused{outline:none}
-.cm-scroller{overflow:auto!important}
 *::-webkit-scrollbar{width:10px;height:10px}
-*::-webkit-scrollbar-thumb{background:var(--bd);border:2px solid var(--bg)}
-*::-webkit-scrollbar-thumb:hover{background:var(--neon)}
-*::-webkit-scrollbar-corner{background:transparent}
+*::-webkit-scrollbar-thumb{background:var(--bd2);border:2px solid transparent;border-radius:6px;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background-color:var(--mu2)}
+*::-webkit-scrollbar-corner,*::-webkit-scrollbar-track{background:transparent}
 
-/* ===== overlay: quick open, cheat sheet, context menu ===== */
-#qo{position:fixed;inset:12% 0 auto;margin:auto;width:min(560px,90vw);background:var(--s2);border:2px solid var(--neon);box-shadow:6px 6px 0 var(--pink);z-index:9}
-#qo input{width:100%;padding:10px 12px;border-bottom:2px solid var(--bd)}
-#ql{list-style:none;padding:0;max-height:300px;overflow:auto}
-#ql li{padding:4px 12px;cursor:pointer}#ql li:hover{background:var(--bd);color:var(--neon)}
-#hp{position:fixed;inset:0;z-index:9;display:flex;justify-content:center;align-items:flex-start;padding-top:6vh;background:rgba(0,0,0,.6)}
-#hp[hidden]{display:none}
-#hpcard{width:min(640px,92vw);max-height:86vh;overflow:auto;padding:14px 18px;background:var(--s2);border:2px solid var(--neon);box-shadow:6px 6px 0 var(--pink);outline:none}
-#hp h3{color:var(--neon);letter-spacing:.08em;margin-bottom:6px}#hp h4{color:var(--cy);margin:12px 0 4px}
-#hp .row{display:flex;justify-content:space-between;gap:16px;padding:2px 0;border-bottom:1px solid var(--bd)}
-#ctx{position:fixed;z-index:10;min-width:130px;background:var(--s2);border:2px solid var(--pink);box-shadow:4px 4px 0 var(--neon)}
-#ctx button{display:block;width:100%;color:var(--pink);background:none;border:0;box-shadow:none;padding:4px 14px;text-align:left;font-weight:400}
-#ctx button:hover{background:var(--bd)}
-#ctx kbd{float:right;margin-left:16px}
+/* ===== jendela kecil: cari file, input nama, pintasan ===== */
+.modal{position:fixed;inset:0;z-index:20;display:flex;justify-content:center;align-items:flex-start;padding-top:12vh;background:rgba(0,0,0,.35)}
+.box{width:min(560px,92vw);background:var(--s2);border:1px solid var(--bd2);border-radius:10px;box-shadow:var(--shadow);overflow:hidden}
+.box.pad{padding:16px 18px}
+.hint{color:var(--mu);font-size:12px}
+#qo input{width:100%;padding:12px 14px;font-size:14px;border-bottom:1px solid var(--bd)}
+#ql{list-style:none;padding:4px 0;max-height:320px;overflow:auto}
+#ql:empty{display:none}
+#ql li{display:flex;align-items:baseline;gap:8px;padding:5px 14px;cursor:pointer;white-space:nowrap}
+#ql li b{font-weight:500}#ql li small{color:var(--mu);overflow:hidden;text-overflow:ellipsis}
+#ql li:hover{background:var(--sel2)}#ql li.on{background:var(--accent-bg)}
+#ql li.none{color:var(--mu);cursor:default}
+#qhint{padding:6px 14px;border-top:1px solid var(--bd)}
+#askf{display:grid;gap:10px}
+#askf label{font-weight:600}
+#aski{padding:7px 10px;background:var(--bg);border:1px solid var(--bd2);border-radius:var(--r)}
+#aski:focus{border-color:var(--accent)}
+#aske{color:var(--danger);font-size:12px;min-height:1em}
+.actions{display:flex;justify-content:flex-end;gap:8px}
+#hp{padding-top:6vh}
+#hpcard{width:min(620px,92vw);max-height:84vh;overflow:auto;outline:none}
+#hp h3{font-size:16px;margin-bottom:2px}
+#hp h4{color:var(--accent);font-size:12px;letter-spacing:.05em;text-transform:uppercase;margin:16px 0 4px}
+#hp .row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:4px 0;border-bottom:1px solid var(--bd)}
 
+/* menu klik kanan */
+.menu{position:fixed;z-index:30;min-width:190px;padding:4px;background:var(--s2);border:1px solid var(--bd2);border-radius:8px;box-shadow:var(--shadow)}
+.menu button{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;padding:5px 10px;border:0;background:none;text-align:left}
+.menu button:hover,.menu button:focus-visible{background:var(--accent-bg);outline:none}
+.menu button.danger{color:var(--danger)}
+.menu hr{border:0;border-top:1px solid var(--bd);margin:4px 2px}
+
+@media (max-width:760px){:root{--side-w:200px}.status-bar #pos{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
