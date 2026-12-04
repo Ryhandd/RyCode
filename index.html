@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="id" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -9,31 +9,75 @@
 <body>
   <div id="app" class="app">
     <aside id="side" class="sidebar">
-      <header><b>RY<span>CODE</span></b><button id="open" title="Buka folder (Ctrl+O)">Open</button></header>
-      <div id="tree" tabindex="0" aria-label="File explorer"></div>
+      <header class="brand"><b>Ry<span>Code</span></b></header>
+      <div class="side-head">
+        <span id="folder" class="folder" title="">Explorer</span>
+        <span class="tools" id="tools" hidden>
+          <button class="icon" id="newf" title="File baru" aria-label="File baru"></button>
+          <button class="icon" id="newd" title="Folder baru" aria-label="Folder baru"></button>
+          <button class="icon" id="refresh" title="Muat ulang daftar file" aria-label="Muat ulang"></button>
+        </span>
+      </div>
+      <div id="tree" tabindex="0" aria-label="Daftar file" hidden></div>
+      <div id="empty" class="side-empty">
+        <p>Belum ada folder yang dibuka.</p>
+        <button id="open" class="primary">Buka Folder</button>
+        <small>atau tekan <kbd>Ctrl</kbd>+<kbd>O</kbd></small>
+      </div>
     </aside>
 
-    <!-- main-container: grid 3 baris tetap [tabs | workspace | status bar]; tidak ada elemen yang dihapus/ditambah saat toggle -->
+    <!-- main-container: grid 3 baris tetap [tabs | workspace | status bar] -->
     <main class="main-container">
       <div id="tabs" class="tab-bar"></div>
 
-      <!-- workspace: grid 3 baris [editor 1fr | gutter | terminal]; setiap anak ditempatkan eksplisit -->
+      <!-- workspace: grid 3 baris [editor 1fr | gutter | terminal] -->
       <div class="workspace">
-        <div id="editor" class="editor-area"></div>
-        <div id="gutter" class="gutter" role="separator" aria-orientation="horizontal" aria-label="Ubah tinggi terminal" aria-valuemin="80" tabindex="0" title="Drag untuk resize · klik 2x untuk reset"></div>
+        <div class="editor-area">
+          <div id="editor"></div>
+          <div id="welcome" class="welcome">
+            <h1>Selamat datang di <b>Ry<span>Code</span></b></h1>
+            <p>Editor kode ringan. Mulai dengan salah satu langkah di bawah.</p>
+            <ol class="steps">
+              <li><button data-act="open" class="primary">Buka Folder</button><span>Pilih folder proyek kamu. Isinya muncul di panel kiri.</span></li>
+              <li><button data-act="newf">File Baru</button><span>Buat file baru di folder yang sedang dibuka.</span></li>
+              <li><button data-act="quick">Cari File</button><span>Ketik sebagian nama file untuk membukanya cepat.</span></li>
+              <li><button data-act="help">Lihat Pintasan</button><span>Daftar tombol keyboard yang berguna (F1).</span></li>
+            </ol>
+            <p class="tip">Tips: klik kanan file atau folder di panel kiri untuk membuat, mengganti nama, atau menghapus.</p>
+          </div>
+        </div>
+        <div id="gutter" class="gutter" role="separator" aria-orientation="horizontal" aria-label="Ubah tinggi terminal" aria-valuemin="80" tabindex="0" title="Geser untuk mengubah tinggi · klik 2x untuk reset"></div>
         <section id="term" class="terminal-panel" aria-label="Terminal">
+          <div class="term-head">
+            <span>Terminal <small id="cwd"></small></span>
+            <span>
+              <button id="tstop" class="ghost danger" disabled title="Hentikan perintah (Ctrl+C)">Stop</button>
+              <button id="tclear" class="ghost" title="Bersihkan layar">Bersihkan</button>
+              <button id="thide" class="ghost" title="Sembunyikan terminal (Ctrl+`)">Tutup</button>
+            </span>
+          </div>
           <div id="out" class="term-out"></div>
-          <div class="in"><i>$</i><input id="cmd" spellcheck="false" autocomplete="off" aria-label="Terminal"></div>
+          <div class="in"><i>$</i><input id="cmd" spellcheck="false" autocomplete="off" placeholder="Ketik perintah lalu Enter, mis. npm install" aria-label="Perintah terminal"></div>
         </section>
       </div>
 
-      <footer id="bar" class="status-bar"><span id="msg"></span><span id="hint">Ctrl+S simpan · Ctrl+P cari · Ctrl+O folder · Ctrl+` terminal <button id="hbtn" title="Daftar shortcut (F1)">F1 Shortcuts</button></span></footer>
+      <footer id="bar" class="status-bar">
+        <span id="msg"></span>
+        <span class="right">
+          <span id="pos"></span>
+          <span id="lang"></span>
+          <button id="btnterm" class="ghost" title="Tampil/sembunyi terminal (Ctrl+`)">Terminal</button>
+          <button id="btntheme" class="ghost" title="Ganti tema terang/gelap">Tema</button>
+          <button id="hbtn" class="ghost" title="Daftar pintasan (F1)">Bantuan</button>
+        </span>
+      </footer>
     </main>
   </div>
 
-  <div id="qo" hidden><input id="qi" placeholder="Cari file…" aria-label="Cari file"><ul id="ql"></ul></div>
-  <div id="hp" hidden role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"><div id="hpcard" tabindex="-1"></div></div>
-  <div id="ctx" hidden><button id="ctxdel">Hapus <kbd>Del</kbd></button></div>
+  <div id="qo" class="modal" hidden><div class="box"><input id="qi" placeholder="Ketik nama file…" aria-label="Cari file"><ul id="ql"></ul><p id="qhint" class="hint">↑ ↓ pilih · Enter buka · Esc tutup</p></div></div>
+  <div id="ask" class="modal" hidden role="dialog" aria-modal="true"><form id="askf" class="box pad"><label id="askl" for="aski"></label><input id="aski" spellcheck="false" autocomplete="off"><p id="aske" class="err"></p><div class="actions"><button type="button" id="askc" class="ghost">Batal</button><button type="submit" class="primary">OK</button></div></form></div>
+  <div id="hp" class="modal" hidden role="dialog" aria-modal="true" aria-label="Pintasan keyboard"><div id="hpcard" class="box pad" tabindex="-1"></div></div>
+  <div id="ctx" class="menu" hidden></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
